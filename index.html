@@ -188,6 +188,13 @@ ul.tro{list-style:none;padding:0;margin:0;display:grid;gap:4px;font-size:.86rem}
 .q:hover{background:#fff}
 .q.off{opacity:.6}
 .big2{font:700 2.4rem/1 var(--hud)}
+.share{background:#efe8d6;border-radius:6px;padding:12px 14px;display:grid;gap:10px}
+.share pre{margin:0;white-space:pre-wrap;font:.86rem/1.45 var(--body);background:#fff;border:1px dashed #cfc4ac;border-radius:4px;padding:10px 12px}
+.share .row{display:flex;flex-wrap:wrap;gap:8px}
+.resume{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.resume div{background:#efe8d6;border-radius:4px;padding:8px 10px;font-size:.86rem}
+.resume b{display:block;font:700 1.15rem var(--hud)}
+#saved{font-style:normal;opacity:.85}
 @media(max-width:1000px){.top3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.blotter{grid-column:1/-1;order:-1}}
 @media(max-width:640px){.top3{grid-template-columns:minmax(0,1fr)}.tablet,.paper{transform:none}.wall{min-height:0;padding-bottom:0}.trio{grid-template-columns:auto auto;}.bell{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(43,20,8,.96);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));grid-template-columns:2fr 1fr;align-items:center;border-top:3px solid var(--gold)}.bell .prog{grid-column:1/-1}.go{min-height:52px;padding:10px}.desk{padding-bottom:130px}.hud .plaque span{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -232,7 +239,7 @@ ul.tro{list-style:none;padding:0;margin:0;display:grid;gap:4px;font-size:.86rem}
     <rect width="1200" height="460" fill="url(#shade)"/>
   </svg>
   <div class="hud">
-    <div class="plaque"><b id="wk">Semaine 1 sur 260</b><span>Palais de l'Élysée · salon doré</span></div>
+    <div class="plaque"><b id="wk">Semaine 1 sur 260</b><span>Palais de l'Élysée · <i id="saved">partie enregistrée</i></span></div>
     <button class="btn sm" id="menu">Partie</button>
   </div>
   <div class="tv">
@@ -649,7 +656,9 @@ function newGame(seed){
   S.q.push({k:'intro'},{k:'setup'});
   save();render();
 }
-function save(){try{localStorage.setItem('quinquennat-v3',JSON.stringify(S))}catch(e){}}
+function save(){try{S.savedAt=Date.now();localStorage.setItem('quinquennat-v3',JSON.stringify(S));const el=$('saved');if(el){const d=new Date(S.savedAt);el.textContent='enregistré à '+d.getHours()+' h '+String(d.getMinutes()).padStart(2,'0')}}catch(e){const el=$('saved');if(el)el.textContent='sauvegarde impossible dans ce navigateur'}}
+const inProgress=s=>s&&!s.over&&s.w>0;
+const URL_JEU='https://llilian7.github.io/jeu-presidentiel/';
 function load(){try{const s=JSON.parse(localStorage.getItem('quinquennat-v3'));if(s&&s.s0)return s}catch(e){}return null}
 function news(t,k=''){S.jr.unshift({w:S.w,t,k});if(S.jr.length>160)S.jr.pop()}
 function cro(){return S.cro+S.croT-Math.max(0,S.dette-120)*.04-Math.max(0,S.def-6)*.15}
@@ -1000,8 +1009,9 @@ function drawChart(){const s=$('chart'),W=s.clientWidth,H=s.clientHeight;if(!W)r
 // ——— fenêtres ———
 let res=null; // résultat d'événement affiché
 function showModal(){const m=$('modal'),b=$('box');const it=S.q[0];
-  if(!it&&!view){m.classList.remove('on');return}
+  if(!it&&!view&&!welcome){m.classList.remove('on');return}
   m.classList.add('on');
+  if(welcome){b.innerHTML=welcomeBox();b.className='box';const f=b.querySelector('button');if(f)f.focus({preventScroll:true});return}
   const x=it||view;
   b.innerHTML=x.k==='intro'?intro():x.k==='dos'?dossier(x.id):x.k==='ev'?evbox(x.id):x.k==='echec'?echec(x.id):x.k==='info'?info(x):x.k==='bilan'?bilan():x.k==='menu'?menu():x.k==='cat'?catalog():x.k==='phone'?phone():x.k==='setup'?setup():x.k==='ind'?indic(x.key):'';
   b.className='box'+(x.k==='ev'&&!res?' flash':'');
@@ -1097,7 +1107,35 @@ function bilan(){const ad=Object.entries(S.dos).filter(([,d])=>d.st==='adopte'&&
   ${(()=>{const sc=score();return `<h3>Promesses : ${sc.kept} sur 3 tenues</h3><ul style="margin:0;padding-left:1.2em">${S.prom.map(p=>{const P=PROM.find(x=>x[0]===p);return `<li>${P[2]()?'Tenue':'Non tenue'} : ${esc(P[1])} (${esc(P[3]())})</li>`}).join('')}</ul>
   <h3>Trophées de ce mandat : ${S.tro.length}</h3><p>${S.tro.map(k=>esc(TRO.find(x=>x[0]===k)[1])).join(' · ')||'Aucun'}</p>
   <p class="big2">${sc.pts} <span class="lab">points · ${esc(SCN[S.scn][0])}</span></p><p class="note">Score : popularité + 10 par promesse tenue + 2 par réforme + 4 par trophée + bonus de scénario. Meilleur score : ${best(sc.pts)}.</p>`})()}
+  ${shareBox()}
   <div class="foot"><button class="btn pri" data-new>Nouvelle partie</button></div>`}
+let welcome=null; // {k:'resume'|'confirm', seed}
+function sumGame(){const ad=Object.values(S.dos).filter(d=>d.st==='adopte'&&!d.sq).length;
+  return `<div class="resume"><div><span class="lab">Date</span><b>${esc(dstr(S.w))}</b></div><div><span class="lab">Avancement</span><b>Semaine ${Math.min(S.w+1,WEEKS)} sur ${WEEKS}</b></div><div><span class="lab">Popularité</span><b>${fmt(S.pop)} %</b></div><div><span class="lab">Réformes adoptées</span><b>${ad}</b></div></div>`}
+function welcomeBox(){const w=welcome,ch=w.seed&&w.seed!==S.seed;
+  if(w.k==='resume')return `<div class="kick">Partie n° ${S.seed} · ${esc(SCN[S.scn][0])}</div><h2>Bon retour à l'Élysée.</h2>
+  <p>${ch?`On vous a lancé un défi : jouer la partie n° ${w.seed}. Mais un mandat est déjà en cours dans ce navigateur :`:'Votre mandat a été enregistré automatiquement. Vous le reprenez où vous l\'aviez laissé :'}</p>${sumGame()}
+  ${S.savedAt?`<p class="note">Dernier enregistrement : ${esc(new Date(S.savedAt).toLocaleString('fr-FR',{dateStyle:'long',timeStyle:'short'}))}.</p>`:''}
+  <div class="foot"><button class="btn${ch?'':' pri'}" data-resume>Reprendre mon mandat</button>${ch?`<button class="btn pri" data-startseed="${w.seed}">Relever le défi (partie n° ${w.seed}) et abandonner ce mandat</button>`:'<button class="btn" data-newgame>Commencer une nouvelle partie</button>'}</div>`;
+  return `<div class="kick">Partie n° ${S.seed}</div><h2>Abandonner le mandat en cours ?</h2><p>Une nouvelle partie remplace celle-ci, qui ne pourra pas être récupérée.</p>${sumGame()}
+  <div class="foot"><button class="btn pri" data-resume>Garder mon mandat</button><button class="btn" data-startseed="${w.seed}">Oui, nouvelle partie</button></div>`}
+function askNew(seed){if(inProgress(S)){view=null;welcome={k:'confirm',seed};render()}else{view=null;welcome=null;newGame(seed)}}
+function shareData(){const sc=score(),ad=nbRef(),dem=S.over==='demission',url=URL_JEU+'?partie='+S.seed;
+  const tro=S.tro.map(k=>TRO.find(x=>x[0]===k)[1]);
+  const lines=[dem?`🇫🇷 Quinquennat 2027-2032 : j'ai démissionné le ${dstr(S.w)}, à ${fmt(S.pop)} % de popularité.`:`🇫🇷 Quinquennat 2027-2032 : j'ai fini mon mandat avec ${fmt(S.pop)} % de popularité.`,
+    `📊 ${sc.pts} points · ${SCN[S.scn][0]}`,
+    `✅ Promesses tenues : ${sc.kept} sur 3`,
+    `🏆 Trophées : ${tro.length}${tro.length?' ('+tro.join(', ')+')':''}`,
+    `📜 ${ad} réforme${ad>1?'s':''} adoptée${ad>1?'s':''}`,
+    `Ferez-vous mieux ? Même partie n° ${S.seed} :`];
+  const text=lines.join('\n');return{text,url,full:text+' '+url}}
+function shareBox(){const d=shareData(),t=encodeURIComponent(d.full);
+  return `<div class="share"><h3>Partager mon résultat</h3><pre>${esc(d.full)}</pre>
+  <div class="row">${navigator.share?'<button class="btn pri" data-share>Partager…</button>':''}<button class="btn${navigator.share?'':' pri'}" data-copy>Copier le texte</button>
+  <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${t}">WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${t}">X</a><a class="btn" target="_blank" rel="noopener" href="https://bsky.app/intent/compose?text=${t}">Bluesky</a></div>
+  <p class="note">Le lien ouvre la même partie (mêmes aléas) : vos amis peuvent tenter de battre votre score.</p></div>`}
+function copyText(t){const ok=()=>toast('Résultat copié'),fb=()=>{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){toast('Copie impossible')}a.remove()};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(ok,fb);else fb()}
 function best(p){let b=0;try{b=+localStorage.getItem('quinquennat-best')||0;if(S.over&&p>b){localStorage.setItem('quinquennat-best',p);b=p}}catch(e){}return b}
 function menu(){return `<div class="kick">Partie n° ${S.seed}</div><h2>Partie</h2><p>La partie est enregistrée dans ce navigateur. Le numéro de partie fixe les aléas : rejouer le même numéro avec les mêmes décisions donne exactement le même mandat.</p>
   <label class="lab" for="seedin">Numéro de partie</label><input id="seedin" inputmode="numeric" value="${S.seed}" style="font:inherit;font-size:16px;padding:10px;border:1px solid #bfb39a;border-radius:6px;background:#fff;color:var(--ink);max-width:200px">
@@ -1132,12 +1170,24 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('button,[data-c
     else{S.f493=true;news('49.3 : le texte « '+QI[id].o[d.opt].l+' » est adopté sans vote ; la motion de censure échoue.','ok');adopt(id,d)}
     save();render();return}
   if(D.xret){const d=S.dos[D.xret];d.st='rejete';d.retry=S.w+26;S.q.shift();applyFx({pop:-1},0);save();render();return}
-  if('new'in D){view=null;newGame(1+Math.floor(Math.random()*99999));return}
-  if('newseed'in D){const v=parseInt($('seedin').value,10);if(v>0){view=null;newGame(v)}return}
+  if('resume'in D){welcome=null;view=null;render();return}
+  if('newgame'in D){welcome={k:'confirm',seed:1+Math.floor(Math.random()*99999)};render();return}
+  if(D.startseed){welcome=null;view=null;newGame(+D.startseed);return}
+  if('share'in D){const d=shareData();navigator.share({title:'Quinquennat 2027-2032',text:d.text,url:d.url}).catch(e=>{if(e&&e.name!=='AbortError')copyText(d.full)});return}
+  if('copy'in D){copyText(shareData().full);return}
+  if('new'in D){askNew(1+Math.floor(Math.random()*99999));return}
+  if('newseed'in D){const v=parseInt($('seedin').value,10);if(v>0)askNew(v);return}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&view&&!S.q.length){view=null;render()}});
 const ro=new ResizeObserver(drawChart);ro.observe($('fig'));
-S=load();if(S)render();else newGame(1+Math.floor(Math.random()*99999));
+addEventListener('pagehide',()=>{if(S)save()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&S)save()});
+{const sp=parseInt(new URLSearchParams(location.search).get('partie'),10)||0;
+  if(sp>0)try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}
+  S=load();
+  if(S&&inProgress(S)){welcome={k:'resume',seed:sp>0&&sp!==S.seed?sp:0};render()}
+  else if(S&&!sp)render();
+  else newGame(sp>0?sp:1+Math.floor(Math.random()*99999))}
 }
 </script>
 </body>
